@@ -1,10 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-Shopping Cart Library
-
-This library contains classes for data cleaning, feature engineering,
-and association rule analysis for shopping cart.
-"""
 
 import datetime as dt
 import os
@@ -323,6 +317,7 @@ class AssociationRulesMiner:
             min_support=min_support,
             use_colnames=use_colnames,
             max_len=max_len,
+            low_memory=True,
         )
 
         fi.sort_values(by="support", ascending=False, inplace=True)
