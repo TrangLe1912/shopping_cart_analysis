@@ -1,143 +1,75 @@
-## Mục tiêu ngắn gọn
-Xác định sản phẩm xuất hiện nhiều nhất trong các luật (cả làm antecedent lẫn consequent).
-Đánh giá vai trò “hub” bằng tần suất, trọng số theo lift/confidence và chỉ số đồ thị (degree/eigenvector centrality).
-Đề xuất cách bố trí hàng hóa + chiến lược cross-sell dựa trên sản phẩm hub.
-## Code thực hiện (chạy trong project root — sử dụng pandas, networkx, ast)
-Tệp luật: data/processed/rules_apriori_filtered.csv
-Mã tự động xử lý trường hợp các cột chứa chuỗi dạng list/frozenset.
-# Python 3 snippet (chạy trong project root)
-import ast
-from collections import Counter, defaultdict
-import pandas as pd
-import networkx as nx
+# 📦 Case Study: Phân tích giỏ hàng với Apriori
 
-RULES_CSV = "data/processed/rules_apriori_filtered.csv"
+## 👥 Thông tin Nhóm
+- **Nhóm:** 
+- **Thành viên:** 
+  - Triệu Quốc Anh
+  - …
+- **Chủ đề:** 7.3.2 Chủ đề 2: Tìm sản phẩm trung tâm (Product Hub)
+- **Dataset:** Online Retail (UCI)
 
-def parse_itemset(cell):
-    # cell có thể đã là list/set hoặc là chuỗi "frozenset({...})" hoặc "['A','B']"
-    if pd.isna(cell):
-        return []
-    if isinstance(cell, (set, frozenset, list, tuple)):
-        return list(cell)
-    try:
-        val = ast.literal_eval(cell)
-        # val có thể là frozenset, set, list, tuple
-        if isinstance(val, (set, frozenset)):
-            return list(val)
-        if isinstance(val, (list, tuple)):
-            return list(val)
-    except Exception:
-        # fallback: tách theo dấu phẩy trong chuỗi
-        s = str(cell).strip()
-        # loại bỏ ngoặc
-        s = s.strip("[](){}")
-        if not s:
-            return []
-        return [p.strip().strip(\"'\\\"\") for p in s.split(",") if p.strip()]
-    return []
+## Mục tiêu 
+Khai thác luật kết hợp từ dữ liệu giỏ hàng để tìm sản phẩm “hub” và gợi ý chiến lược cross‑sell/nghiên cứu bố trí hàng hóa.
 
-# Load rules
-df = pd.read_csv(RULES_CSV)
+## 1. Ý tưởng & Feynman Style
+Apriori dùng làm gì?: Apriori tìm những nhóm sản phẩm thường xuất hiện cùng nhau trong các giỏ hàng.
+Tại sao phù hợp?: Vì bài toán giỏ hàng là bài toán về “mối liên hệ” giữa sản phẩm — Apriori trực tiếp tìm các tập mục phổ biến và từ đó sinh ra luật dạng A → B.
+Ý tưởng thuật toán (1–2 câu): Apriori lặp qua các kích thước tập mục, giữ lại các tập có support đủ lớn rồi dùng tập đó để sinh tập lớn hơn — tận dụng tính chất “con của tập phổ biến cũng phổ biến” để cắt giảm tổ hợp.
+## 2. Quy trình Thực hiện
+1) Load & làm sạch dữ liệu 
+2) Tạo ma trận basket
+3) Áp dụng Apriori để tìm frequent itemsets
+4) Trích xuất luật bằng association_rules 
+5) Trực quan hóa 
+6) Phân tích insight & đề xuất bố trí + cross‑sell
 
-# Ensure needed columns exist
-for col in ["antecedents", "consequents", "lift", "confidence", "support"]:
-    if col not in df.columns:
-        raise RuntimeError(f"Thiếu cột {col} trong {RULES_CSV}")
+## 3. Tiền xử lý Dữ liệu
+Những bước làm sạch:
+Loại bỏ sản phẩm rỗng: bỏ bản ghi có Description null/empty.
+Loại bỏ transaction cancel: bỏ bản ghi có InvoiceNo bắt đầu bằng "C".
+Loại bỏ số lượng âm: bỏ/loại trừ các Quantity < 0 (refunds).
+Chuẩn hoá tên sản phẩm: trim, lower, loại ký tự thừa; gộp các biến thể nếu cần.
+Thống kê nhanh (chạy lệnh để lấy số thực):
+Số giao dịch sau lọc:: (chạy đoạn code dưới để tính)
+Số sản phẩm duy nhất:: (chạy đoạn code dưới để tính)
 
-# Parse itemsets
-df["ante_list"] = df["antecedents"].apply(parse_itemset)
-df["cons_list"] = df["consequents"].apply(parse_itemset)
+## 4. Áp dụng Apriori
+**Tham số sử dụng:**
+Tham số gợi ý:
+min_support = 0.01 (bắt đầu thử), giảm tới 0.002 nếu muốn tìm các combo hiếm hơn.
+min_threshold = 1.0 (cho metric = lift) hoặc min_threshold = 0.3 nếu metric = confidence.
+max_len = 3 (giới hạn bộ sản phẩm để tránh bùng combinatorial).
 
-# Count appearances
-ante_count = Counter()
-cons_count = Counter()
-total_count = Counter()
-lift_weighted = defaultdict(float)
-conf_weighted = defaultdict(float)
-support_weighted = defaultdict(float)
+```python
+from mlxtend.frequent_patterns import apriori, association_rules
 
-for _, r in df.iterrows():
-    lift = float(r.get("lift", 1.0) or 1.0)
-    conf = float(r.get("confidence", 0.0) or 0.0)
-    supp = float(r.get("support", 0.0) or 0.0)
-    for a in r["ante_list"]:
-        ante_count[a] += 1
-        total_count[a] += 1
-        lift_weighted[a] += lift
-        conf_weighted[a] += conf
-        support_weighted[a] += supp
-    for c in r["cons_list"]:
-        cons_count[c] += 1
-        total_count[c] += 1
-        lift_weighted[c] += lift
-        conf_weighted[c] += conf
-        support_weighted[c] += supp
+frequent_itemsets = apriori(basket_df, min_support=0.002, use_colnames=True)
+rules = association_rules(frequent_itemsets, metric="lift", min_threshold=1)
+rules.sort_values("lift", ascending=False, inplace=True)
+rules.head()
+```
 
-# Top products by raw count
-TOP_N = 20
-top_total = total_count.most_common(TOP_N)
-top_ante = ante_count.most_common(10)
-top_cons = cons_count.most_common(10)
+## 5. Trực quan hóa (Visualization)
+- Hình 1: caption mô tả…
+- Hình 2: caption mô tả…
 
-print("Top products by total appearances (antecedent+consequent):")
-for p, cnt in top_total:
-    print(f"- {p}: {cnt} laws (lift_sum={lift_weighted[p]:.2f}, conf_sum={conf_weighted[p]:.2f})")
 
-# Build directed graph (antecedent -> consequent), weight by lift
-G = nx.DiGraph()
-for _, r in df.iterrows():
-    lift = float(r.get("lift", 1.0) or 1.0)
-    for a in r["ante_list"]:
-        for c in r["cons_list"]:
-            if G.has_edge(a, c):
-                G[a][c]["weight"] += lift
-                G[a][c]["count"] += 1
-            else:
-                G.add_edge(a, c, weight=lift, count=1)
+## 6. Insight từ Kết quả
+**Insight #1:**  Một vài sản phẩm xuất hiện lặp lại trong rất nhiều luật (appearance_count cao) — ứng viên làm “product hub”.
+**Insight #2:**  Sản phẩm X có out_degree cao (nhiều luật A→B bắt nguồn từ X) — X là trigger tốt để kích hoạt cross‑sell.
+**Insight #3:**   Sản phẩm Y có in_degree cao (nhiều luật dẫn tới Y) và lift trung bình cao — Y là “điểm đến” nên làm bundle/khuyến mãi.
+**Insight #4:**  Có cặp sản phẩm có lift rất lớn nhưng support thấp — cơ hội cho bundle tệp khách hàng cụ thể (VIP hoặc chiến dịch target).
+**Insight #5:**   Một số sản phẩm biến thể tên khác nhau phân mảnh luật — cần thống nhất SKU/Description để cải thiện chất lượng luật.
 
-# Compute centralities
-in_deg = dict(G.in_degree(weight="count"))
-out_deg = dict(G.out_degree(weight="count"))
-degree = dict(G.degree(weight="count"))
-try:
-    ev = nx.eigenvector_centrality_numpy(G, weight="weight")
-except Exception:
-    ev = {n: 0.0 for n in G.nodes()}
+## 7. Kết luận & Đề xuất Kinh doanh
+Gợi ý cross‑sell:: triển khai gợi ý realtime “Khách đang xem A → gợi ý B” cho các consequents có confidence cao.
+Gợi ý sắp xếp hàng trên kệ:: đặt các cặp sản phẩm có lift/ confidence cao ở kệ gần nhau hoặc làm endcap combos cho sản phẩm hub.
+Gợi ý khuyến mãi theo mùa:: dùng luật có support vừa phải + lift cao để tạo bundle ngắn hạn; dùng A/B test để xác nhận uplift.
+Vận hành:: ưu tiên hub có margin tốt; kiểm tra tồn kho trước khi thiết kế bundle.
 
-# Combine metrics into DataFrame
-metrics = []
-for node in G.nodes():
-    metrics.append({
-        "product": node,
-        "in_degree": in_deg.get(node, 0),
-        "out_degree": out_deg.get(node, 0),
-        "degree": degree.get(node, 0),
-        "eigenvector": ev.get(node, 0.0),
-        "appearance_count": total_count.get(node, 0),
-        "lift_sum": lift_weighted.get(node, 0.0),
-        "conf_sum": conf_weighted.get(node, 0.0),
-    })
+## 8. Link Code & Notebook
+- Notebook:
+- Repo:
 
-metrics_df = pd.DataFrame(metrics).sort_values(["appearance_count", "eigenvector"], ascending=False)
-print("\nTop hubs by appearance + eigenvector (sample):")
-print(metrics_df.head(10))
-## Giải thích và chỉ số đề xuất dùng để xếp hạng “hub”
-appearance_count: số lần sản phẩm xuất hiện trong mọi luật (đơn giản, dễ hiểu).
-lift_sum / conf_sum: tổng lift / confidence của các luật có sản phẩm đó — cho biết sản phẩm liên quan đến các luật mạnh đến mức nào.
-in_degree / out_degree: trong đồ thị antecedent→consequent, in_degree lớn nghĩa nhiều luật chỉ ra sản phẩm này là consequent (hay là “điểm đến” gợi ý), out_degree lớn nghĩa hay là antecedent (khi mua A thường dẫn tới mua B).
-eigenvector centrality: sản phẩm có giá trị cao là có kết nối đến các nút quan trọng khác — chỉ số “hub” tổng quát.
-## Cách diễn giải kết quả (khi có output)
-Nếu một sản phẩm có appearance_count cao và out_degree cao → sản phẩm đó thường là trigger (antecedent) cho nhiều sản phẩm khác → phù hợp để đặt ở vị trí xem nhiều (near entrance) để kích hoạt cross-sell.
-Nếu một sản phẩm có appearance_count cao và in_degree cao → nhiều luật dẫn tới nó (consequent) → sản phẩm “mồi” tốt cho khuyến mãi (ví dụ "mua A → đề xuất B"), hoặc đặt gần các trigger.
-Eigenvector cao → sản phẩm “trung tâm” trong mạng luật: đặt ở vị trí trung tâm cửa hàng / endcap để tối đa hiển thị.
-## Đề xuất bố trí hàng hóa & chiến lược cross-sell
-Vị trí vật lý:
-Sản phẩm hub (top eigenvector/appearance): đặt ở endcap, khu vực trung chuyển hoặc quầy thanh toán để tăng khả năng tiếp xúc.
-Những cặp A→B (lift/ confidence cao): đặt A gần B (cùng kệ, kệ cạnh nhau) hoặc làm combo.
-Nếu A là trigger (out_degree cao): đặt A ở lối vào hoặc khu vực promtion để khuyến khích mua thêm.
-Chiến lược khuyến mãi:
-Thiết kế bundle cho cặp/lũy A+B nếu lift cao (mặc dù support thấp) — phù hợp cho margin cao/khách mục tiêu.
-Dùng cross-sell thời gian thực trên web/app: khi khách có A trong giỏ, gợi ý B (dựa trên highest-confidence consequents).
-Đánh giá vận hành:
-Kiểm tra tồn kho & margin: ưu tiên hubs có margin đủ tốt để làm promotion.
-A/B test: triển khai thay đổi bố trí cho 1 tuần, so sánh tăng doanh số trung bình giỏ hàng.
+## 9. Slide trình bày
+- Link Slide:
