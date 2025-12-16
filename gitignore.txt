@@ -1,3 +1,11 @@
+# Ignore generated data
+data/processed/
+notebooks/runs/
+
+# Ignore python cache
+__pycache__/
+*.pyc
+
 # Python
 __pycache__/
 *.py[cod]
