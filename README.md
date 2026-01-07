@@ -1,392 +1,103 @@
-<<<<<<< HEAD
-# Shopping Cart Analysis
+# BÁO CÁO LAB 4: DỰ BÁO CHẤT LƯỢNG KHÔNG KHÍ (TIME SERIES FORECASTING)
 
-Phân tích dữ liệu bán lẻ để tìm ra mối quan hệ giữa các sản phẩm thường được mua cùng nhau bằng các kỹ thuật **Association Rule Mining** (Apriori). Project triển khai pipeline đầy đủ từ xử lý dữ liệu → phân tích → khai thác luật → sinh báo cáo.
-=======
-# Beijing Multi-Site Air Quality — Classification + Regression + Time Series (ARIMA)
-
-Phân tích dữ liệu chất lượng không khí **Beijing Multi-Site Air Quality (12 stations)** để xây dựng một pipeline hoàn chỉnh gồm:
-
-- **Phân lớp mức độ ô nhiễm (AQI level)**: tạo nhãn từ **PM2.5 rolling 24h**, nhưng **KHÔNG dùng PM2.5** trong tập đặc trưng đầu vào (tránh leakage).
-- **Hồi quy (Regression)**: dự đoán **PM2.5 tương lai** theo horizon (ví dụ t+1, t+24…).
-- **Chuỗi thời gian (Time Series)**: phân tích đặc điểm dữ liệu time series “đúng bài giảng” và dự báo **chỉ dùng ARIMA** (statsmodels).
-
-Project triển khai theo pipeline notebook → module hoá trong `src/` → tự động chạy bằng **Papermill** để phục vụ giảng dạy & demo ra quyết định chọn mô hình.
->>>>>>> air/main
+**Môn học:** Khai phá dữ liệu (Data Mining)  
+**Nhóm thực hiện:** Nhóm 2  
+**Dataset:** Beijing Multi-Site Air-Quality Data (PRSA2017)  
+**Mục tiêu:** Dự báo nồng độ bụi mịn PM2.5 tại trạm Aotizhongxin dựa trên dữ liệu lịch sử.
 
 ---
 
-## Features
+## PHẦN 1: TIỀN XỬ LÝ DỮ LIỆU & EDA (QUESTION 1)
 
-<<<<<<< HEAD
-- Làm sạch dữ liệu & xử lý giá trị lỗi
-- Xây dựng basket matrix (transaction × product)
-- Khai phá tập mục phổ biến (Frequent itemsets)
-- Sinh luật kết hợp (Association Rules)
-- Các chỉ số:
-  - Support
-  - Confidence
-  - Lift
-- Visualization với:
-  - bar chart
-  - scatter plot
-  - network graph
-  - interactive Plotly
-- Tự động hóa pipeline bằng **Papermill**
-=======
-### 1) Classification (No PM2.5 in features)
-- Load & merge dữ liệu từ nhiều trạm
-- Làm sạch dữ liệu: missing, kiểu thời gian, chuẩn hoá numeric/object
-- Tạo nhãn **AQI class** từ `pm25_24h` (rolling mean 24h)
-- **Không dùng PM2.5 / pm25_24h làm feature**
-- Đánh giá: Accuracy, Precision/Recall/F1, Confusion Matrix
-- Lưu artifacts: metrics + prediction sample
+### 1.1. Tải và Làm sạch dữ liệu
+* **Dữ liệu thô:** Dataset bao gồm dữ liệu chất lượng không khí từ năm 2013 đến 2017.
+* **Kích thước dữ liệu thô:** `(420768, 18)` dòng/cột.
+* **Xử lý:**
+    * Xử lý giá trị thiếu (Missing values).
+    * Chuyển đổi cột thời gian (`datetime`).
+    * Tạo các đặc trưng thời gian (Time features): Giờ, ngày, tháng, năm.
+    * Tạo các đặc trưng độ trễ (**Lag features**): `lag_1` (1h trước), `lag_3`, `lag_24` (1 ngày trước).
+    * Tạo nhãn phân lớp `aqi_class` dựa trên chỉ số PM2.5 trung bình 24h.
 
-### 2) Regression (Supervised)
-- Tạo bài toán hồi quy theo time-based split (tránh leakage)
-- Feature engineering cho hồi quy:
-  - time features (hour/day/month/…)
-  - lag features (theo cấu hình)
-- Dự đoán `PM2.5(t + horizon)`
-- Đánh giá: RMSE, MAE, R2
-- Lưu artifacts: model + metrics + prediction sample
+**Kết quả sau xử lý:**
+* Kích thước dữ liệu sạch: `(420768, 55)` (Đã thêm nhiều đặc trưng mới).
 
-### 3) Time Series Forecasting (ARIMA only)
-- Xây dựng chuỗi đơn biến theo **1 trạm** (univariate PM2.5)
-- Phân tích đặc điểm dữ liệu chuỗi thời gian “đúng bài giảng”:
-  - missingness & resampling
-  - rolling mean/std
-  - stationarity tests (ADF/KPSS)
-  - ACF/PACF để định hướng p,q
-  - quyết định d (sai phân) theo kiểm định + quan sát
-- Fit & chọn ARIMA theo AIC/BIC (grid nhỏ)
-- Dự báo + lưu artifacts: summary, predictions, model
->>>>>>> air/main
+### 1.2. Phân tích khám phá (EDA)
+* **Phân bố nhãn lớp (AQI Class):** Dữ liệu cho thấy sự mất cân bằng nhẹ, với các lớp "Unhealthy" (Không tốt cho sức khỏe) chiếm tỷ trọng lớn, phản ánh tình trạng ô nhiễm tại Bắc Kinh.
+* **Tỷ lệ thiếu dữ liệu:** Các cột Lag (đặc biệt là `CO_lag24`) có tỷ lệ thiếu cao nhất do việc dịch chuyển thời gian tạo ra các giá trị NaN ở đầu chuỗi.
+
+*(Chèn hình ảnh biểu đồ phân bố nhãn lớp - Bar chart từ Q1 vào đây)*
 
 ---
 
-## Project Structure
+## PHẦN 2: MÔ HÌNH HỒI QUY CƠ SỞ (QUESTION 2 - REGRESSION BASELINE)
 
-```text
-<<<<<<< HEAD
-shopping_cart_analysis/
-├── data/
-│   ├── raw/
-│   │   └── online_retail.csv
-│   └── processed/
-│       ├── cleaned_uk_data.csv
-│       ├── basket_bool.parquet
-│       └── rules_apriori_filtered.csv
-│
-├── notebooks/
-│   ├── preprocessing_and_eda.ipynb
-│   ├── basket_preparation.ipynb
-│   ├── apriori_modelling.ipynb
-│   └── runs/
-│       ├── preprocessing_and_eda_run.ipynb
-│       ├── basket_preparation_run.ipynb
-│       └── apriori_modelling_run.ipynb
-│
-├── src/
-│   └── shopping_cart_library.py
-=======
-air_quality_timeseries/
-├── data/
-│   ├── raw/
-│   │   └── PRSA2017_Data_20130301-20170228.zip
-│   └── processed/
-│       ├── cleaned.parquet
-│       ├── dataset_for_clf.parquet
-│       ├── metrics.json
-│       ├── predictions_sample.csv
-│       ├── dataset_for_regression.parquet
-│       ├── regressor.joblib
-│       ├── regression_metrics.json
-│       ├── regression_predictions_sample.csv
-│       ├── arima_pm25_summary.json
-│       ├── arima_pm25_predictions.csv
-│       └── arima_pm25_model.pkl
-│
-├── notebooks/
-│   ├── preprocessing_and_eda.ipynb
-│   ├── feature_preparation.ipynb
-│   ├── classification_modelling.ipynb
-│   ├── regression_modelling.ipynb
-│   ├── arima_forecasting.ipynb
-│   └── runs/
-│       ├── preprocessing_and_eda_run.ipynb
-│       ├── feature_preparation_run.ipynb
-│       ├── classification_modelling_run.ipynb
-│       ├── regression_modelling_run.ipynb
-│       └── arima_forecasting_run.ipynb
-│
-├── src/
-│   ├── classification_library.py
-│   ├── regression_library.py
-│   ├── timeseries_library.py
-│   └── __init__.py
->>>>>>> air/main
-│
-├── run_papermill.py
-├── requirements.txt
-└── README.md
-<<<<<<< HEAD
-```
+### 2.1. Phương pháp
+* Sử dụng mô hình Hồi quy (Linear Regression) để dự báo giá trị `PM2.5` tại thời điểm `t+1`.
+* **Đặc trưng đầu vào:** Sử dụng các biến trễ (Lag features) đã tạo ở Q1 làm đầu vào chính.
+* **Chia tập dữ liệu:**
+    * Train set: 2013 - 2016.
+    * Test set: Từ 01/01/2017 trở đi.
+
+### 2.2. Kết quả mô hình
+Mô hình Hồi quy cho kết quả rất khả quan, bám sát xu hướng thực tế của dữ liệu.
+
+**Bảng chỉ số đánh giá (Metrics):**
+
+| Chỉ số | Giá trị | Ý nghĩa |
+| :--- | :--- | :--- |
+| **RMSE** | **25.32** | Sai số trung bình khoảng 25 đơn vị PM2.5. |
+| **MAE** | **12.32** | Sai số tuyệt đối trung bình rất thấp. |
+| **R² Score** | **0.949** | Mô hình giải thích được ~95% biến thiên của dữ liệu. |
+
+### 2.3. Trực quan hóa dự báo
+Đường dự báo (màu cam) bám rất sát đường thực tế (màu xanh), bắt được cả các đỉnh nhọn (khi ô nhiễm tăng cao đột biến) và các đoạn giảm sâu.
+
+*(Chèn hình ảnh biểu đồ Regression: Actual vs Predicted từ Q2 vào đây)*
 
 ---
-=======
 
-```
->>>>>>> air/main
+## PHẦN 3: DỰ BÁO CHUỖI THỜI GIAN VỚI ARIMA (QUESTION 3)
 
-## Installation
+### 3.1. Kiểm tra tính dừng (Stationarity) & Tham số
+* **Tính dừng:** Kiểm tra bằng Rolling Statistics và ADF Test. Chuỗi dữ liệu gốc có tính mùa vụ (Seasonality) rõ rệt theo giờ trong ngày (cao vào ban đêm, thấp vào ban ngày).
+* **Chọn tham số (p, d, q):**
+    * Dựa vào biểu đồ tự tương quan (ACF) và tự tương quan riêng phần (PACF).
+    * Sử dụng Grid Search để tìm bộ tham số tối ưu dựa trên tiêu chuẩn AIC thấp nhất.
 
-```bash
-git clone <your_repo_url>
-<<<<<<< HEAD
-cd shopping_cart_analysis
-pip install -r requirements.txt
-Data Preparation
-=======
-cd air_quality_timeseries
-pip install -r requirements.txt
-```
+*(Chèn hình ảnh biểu đồ ACF/PACF từ Q3 vào đây)*
 
-## Data Preparation
+### 3.2. Kết quả mô hình ARIMA
+* **Cấu hình tốt nhất:** `ARIMA(1, 0, 3)`.
+* **Kết quả dự báo:**
+    * Mô hình ARIMA có xu hướng dự báo "trung bình hóa", đường dự báo mượt hơn và ít biến động hơn so với thực tế.
+    * Nó không bắt được các đỉnh ô nhiễm đột biến tốt như mô hình Hồi quy có sử dụng Lag features.
 
->>>>>>> air/main
-Đặt file gốc vào:
-```
+**Bảng chỉ số đánh giá (Metrics):**
 
-```bash
-<<<<<<< HEAD
-data/raw/online_retail.csv
-File output sẽ được sinh tự động vào:
-```
+| Chỉ số | Giá trị |
+| :--- | :--- |
+| **RMSE** | **104.10** |
+| **MAE** | **77.69** |
 
-=======
-data/raw/PRSA2017_Data_20130301-20170228.zip
-```
-Hoặc tải dataset Beijing Multi-Site Air Quality Data (UCI) và đặt các file trạm vào:
+*(Chèn hình ảnh biểu đồ ARIMA Forecast vs Actual từ Q3 vào đây)*
 
-```bash 
-data/raw/
-```
-Ví dụ
+---
 
-```bash
-data/raw/station_01.csv
-data/raw/station_02.csv
-...
-data/raw/station_12.csv
-```
+## PHẦN 4: KẾT LUẬN & SO SÁNH
 
-File output sẽ được sinh tự động vào:
->>>>>>> air/main
-```bash
-data/processed/
-```
+### 4.1. So sánh hiệu quả
+So sánh trên tập kiểm tra (Test set) năm 2017:
 
-<<<<<<< HEAD
-=======
+| Mô hình | RMSE (Càng nhỏ càng tốt) | Đánh giá |
+| :--- | :--- | :--- |
+| **Regression (Baseline)** | **25.32** | **Tốt nhất.** Dự báo rất chính xác nhờ tận dụng trực tiếp các giá trị quá khứ gần nhất (Lag features). |
+| **ARIMA** | 104.10 | Kém hơn. Gặp khó khăn với dữ liệu biến động mạnh và nhiễu cao của bụi mịn. |
 
+### 4.2. Kết luận
+* Đối với bài toán dự báo chất lượng không khí ngắn hạn (1 giờ tới), phương pháp **Hồi quy dựa trên đặc trưng trễ (Lag-based Regression)** tỏ ra vượt trội hoàn toàn so với mô hình chuỗi thời gian cổ điển ARIMA.
+* Lý do là nồng độ bụi PM2.5 phụ thuộc rất mạnh vào nồng độ của giờ trước đó (tự tương quan cực mạnh ở lag 1), điều mà mô hình hồi quy khai thác trực tiếp rất hiệu quả.
+* **Hướng phát triển:** Có thể thử nghiệm thêm các mô hình phi tuyến tính như Random Forest, XGBoost hoặc LSTM (Deep Learning) để cải thiện thêm độ chính xác.
 
->>>>>>> air/main
-Run Pipeline (Recommended)
-Chạy toàn bộ phân tích chỉ với 1 lệnh:
-
-```bash
-python run_papermill.py
-```
-Kết quả sinh ra:
-
-```bash
-<<<<<<< HEAD
-data/processed/cleaned_uk_data.csv
-data/processed/basket_bool.parquet
-data/processed/rules_apriori_filtered.csv
-notebooks/runs/apriori_modelling_run.ipynb
-=======
-data/processed/cleaned.parquet
-data/processed/dataset_for_clf.parquet
-data/processed/metrics.json
-data/processed/predictions_sample.csv
-
-data/processed/dataset_for_regression.parquet
-data/processed/regressor.joblib
-data/processed/regression_metrics.json
-data/processed/regression_predictions_sample.csv
-
-data/processed/arima_pm25_summary.json
-data/processed/arima_pm25_predictions.csv
-data/processed/arima_pm25_model.pkl
-
-notebooks/runs/arima_forecasting_run.ipynb
->>>>>>> air/main
-```
-
-### Changing Parameters
-Các tham số có thể chỉnh trong run_papermill.py:
-
-<<<<<<< HEAD
-```python
-MIN_SUPPORT=0.01
-MAX_LEN=3
-FILTER_MIN_CONF=0.3
-FILTER_MIN_LIFT=1.2
-```
-
-Hoặc sửa trong cell PARAMETERS của mỗi notebook để chạy với cấu hình khác nhau.
-
-### Visualization & Results
-Notebook 03 hiển thị các biểu đồ sau:
-
-Top luật theo Lift
-
-Top luật theo Confidence
-
-Scatter Support–Confidence–Lift
-
-Network Graph giữa các sản phẩm
-
-Biểu đồ Plotly tương tác
-
-Bạn có thể export sang HTML:
-
-```bash
-jupyter nbconvert notebooks/runs/priori_modelling_run.ipynb --to html
-```
-
-### Ứng dụng thực tế
-Product recommendation
-
-Cross-selling strategy
-
-Combo gợi ý sản phẩm
-
-Phân tích hành vi mua hàng
-
-Sắp xếp sản phẩm tại siêu thị
-=======
-#### Preprocessing/EDA
-```python
-USE_UCIMLREPO = False
-RAW_ZIP_PATH = "data/raw/PRSA2017_Data_20130301-20170228.zip"
-LAG_HOURS = [1, 3, 24]
-```
-
-#### Classification
-```python
-CUTOFF = "2017-01-01"   # time-based split
-# (PM2.5 bị loại khỏi features trong library để tránh leakage)
-```
-
-#### Regression
-```python
-HORIZON = 1                       # dự đoán PM2.5(t + HORIZON)
-TARGET_COL = "PM2.5"
-OUTPUT_REG_DATASET_PATH = "data/processed/dataset_for_regression.parquet"
-CUTOFF = "2017-01-01"
-MODEL_OUT = "regressor.joblib"
-METRICS_OUT = "regression_metrics.json"
-PRED_SAMPLE_OUT = "regression_predictions_sample.csv"
-```
-
-#### ARIMA 
-```
-STATION = "Aotizhongxin"
-VALUE_COL = "PM2.5"
-CUTOFF = "2017-01-01"
-
-P_MAX = 3
-Q_MAX = 3
-D_MAX = 2
-IC = "aic"                         # hoặc "bic"
-ARTIFACTS_PREFIX = "arima_pm25"
-```
-
-
-Hoặc sửa trong cell PARAMETERS của mỗi notebook để chạy với cấu hình khác nhau.
-
-### Visualization & Results
-
-Notebook preprocessing_and_eda.ipynb:
-
-  kiểm tra missingness, phân phối, xu hướng theo thời gian
-
-  gợi ý seasonality (24h, tuần) để định hướng mô hình
-
-Notebook regression_modelling.ipynb:
-
-  dự đoán PM2.5(t+h), đánh giá RMSE/MAE/R2, minh hoạ leakage và lý do time-split
-
-Notebook arima_forecasting.ipynb:
-
-  ADF/KPSS, rolling mean/std, ACF/PACF
-
-  chọn (p,d,q) theo AIC/BIC và dự báo ARIMA
-
-Bạn có thể export notebook chạy ra HTML:
-
-```bash
-jupyter nbconvert notebooks/runs/03_classification_modelling_run.ipynb --to html
-```
-
-## Ứng dụng thực tế 
-
-Thiết kế bài giảng “end-to-end”:
-
-  phân lớp mức độ ô nhiễm (classification) + chống leakage
-
-  hồi quy dự đoán chỉ số PM2.5 tương lai (regression)
-
-  phân tích chuỗi thời gian và quyết định dùng ARIMA (time series)
-
-Demo ra quyết định mô hình dựa trên:
-
-  stationarity (ADF/KPSS), ACF/PACF
-
-  tiêu chí IC (AIC/BIC) và kiểm tra sai số dự báo
->>>>>>> air/main
-
-### Tech Stack
-
-| Công nghệ | Mục đích |
-|----------|----------|
-| Python | Ngôn ngữ chính |
-| Pandas | Xử lý dữ liệu transaction |
-<<<<<<< HEAD
-| MLxtend | Apriori / FP-Growth association rules |
-=======
-| Scikit-learn | Modelling & metrics |
-| Statsmodels  | ARIMA               |
->>>>>>> air/main
-| Papermill | Chạy pipeline notebook tự động |
-| Matplotlib & Seaborn | Visualization biểu đồ tĩnh |
-| Plotly | Dashboard / biểu đồ tương tác |
-| Jupyter Notebook | Môi trường notebook |
-
-<<<<<<< HEAD
-### Roadmap
- Thêm FP-Growth notebook (04)
-
- Streamlit dashboard để lọc luật
-
-
-### Author
-Project thực hiện bởi:
-Trang Le
-
-📄 License
-MIT — sử dụng tự do cho nghiên cứu, học thuật và ứng dụng nội bộ.
-
-
-17.10
-=======
-### Author
-Project được thực hiện bởi:
-Trang Le
-
-### License
-MIT — sử dụng tự do cho nghiên cứu, học thuật và ứng dụng nội bộ.
->>>>>>> air/main
+---
+*Hết báo cáo.*

@@ -40,11 +40,8 @@ ENV/
 .vscode/
 *.swp
 *.swo
-<<<<<<< HEAD
-=======
 
 # data artifacts
 data/processed/
 *.pkl
 
->>>>>>> air/main
